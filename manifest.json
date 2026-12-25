@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Einhorn-Freunde 3D",
+  "short_name": "Einhörner 3D",
+  "description": "3D Einhorn-Abenteuer mit 3 Welten, Brücken, Diamant-Portal, Drachenkampf & Herausforderungsebene!",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#170f2e",
+  "theme_color": "#9c64ff",
+  "icons": [
+    {
+      "src": "daten/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

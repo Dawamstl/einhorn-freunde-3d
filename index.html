@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#9c64ff" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Einhorn-Freunde 3D: Das Große Abenteuer</title>
+  <link rel="stylesheet" href="style.css" />
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</head>
+<body>
+  <div id="game-wrapper">
+    <div id="canvas-container"></div>
+
+    <!-- Großer gut sichtbarer Ziel-Cursor -->
+    <div id="custom-cursor" class="hidden">✦</div>
+
+    <!-- HUD oben -->
+    <div id="hud-top">
+      <div class="hud-left">
+        <div class="hud-row">
+          <div id="hearts-bar" class="panel" title="Herzen">💖💖💖💖💖💖</div>
+          <div id="stage-badge" class="panel stage-badge">Ebene 1: Diamant-Insel</div>
+        </div>
+        <div id="inventory-bar" class="panel">
+          <div class="inv-item" title="Holz"><span>🪵</span><span id="count-wood">0</span></div>
+          <div class="inv-item" title="Zauberblumen"><span>🌸</span><span id="count-flower">0</span></div>
+          <div class="inv-item" title="Diamanten"><span>💎</span><span id="count-diamond">0</span></div>
+          <div class="inv-item" title="Sternensteine"><span>⭐</span><span id="count-star">0</span></div>
+          <div class="inv-item hidden" id="inv-obsidian-wrap" title="Obsidian"><span>🪨</span><span id="count-obsidian">0</span></div>
+          <div class="inv-item hidden" id="inv-fire-wrap" title="Feuer-Kristalle"><span>🔥</span><span id="count-fire">0</span></div>
+          <div class="inv-item hidden" id="inv-cloud-wrap" title="Wolken-Kristalle"><span>☁️</span><span id="count-cloud">0</span></div>
+        </div>
+      </div>
+
+      <div id="quest-banner" class="panel clickable" title="Anklicken zum Vorlesen">
+        <span class="quest-label">🔊 Nächstes Ziel:</span>
+        <span id="quest-text">Sammle Holz und bastle die Zauber-Spitzhacke!</span>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-char-modal" class="icon-btn hidden" title="Einhorn-Charakter wechseln">🦄</button>
+        <button id="btn-craft" class="action-btn" title="Crafting-Menü (Taste E)">
+          ✨ Basteln <span class="key-hint">E</span>
+          <span id="craft-badge" class="badge hidden">!</span>
+        </button>
+        <button id="btn-fullscreen" class="icon-btn" title="Vollbild an/aus">⛶</button>
+        <button id="btn-voice" class="icon-btn" title="Sprachausgabe an/aus">🗣️</button>
+        <button id="btn-sound" class="icon-btn" title="Ton an/aus">🔊</button>
+      </div>
+    </div>
+
+    <!-- Ausrüstung & Steuerung unten links -->
+    <div id="hud-bottom-left" class="panel">
+      <div id="gear-list">
+        <span id="gear-pickaxe" class="gear-chip locked" title="Zauber-Spitzhacke">⛏️</span>
+        <span id="gear-wand1" class="gear-chip locked" title="Regenbogen-Zauberstab">🪄</span>
+        <span id="gear-shoes" class="gear-chip locked" title="Glitzer-Hufeisen">👟</span>
+        <span id="gear-shield" class="gear-chip locked hidden" title="Eis-Schild">🛡️</span>
+        <span id="gear-wand2" class="gear-chip locked hidden" title="Super-Regenbogen-Stab">⚡</span>
+        <span id="gear-wand3" class="gear-chip locked hidden" title="Sternen-Drachen-Stab">🌟</span>
+      </div>
+      <div class="controls-hint">
+        <span><b>WASD</b> Laufen</span>
+        <span><b>Leertaste</b> Springen</span>
+        <span><b>Linksklick</b> Abbauen / Interagieren</span>
+        <span><b>Rechtsklick</b> Zauber-Angriff</span>
+        <span><b>E</b> Crafting</span>
+        <span id="ability-hint" class="ability-chip hidden">💖 <b>F</b>: Unverwundbar (Bereit!)</span>
+      </div>
+    </div>
+
+    <!-- Challenge-HUD (nur in der Herausforderungsebene) -->
+    <div id="challenge-hud" class="panel hidden">
+      <span id="ch-wave">⚔️ Welle 1</span>
+      <span id="ch-kills">Besiegt: 0</span>
+      <span id="ch-best">🏆 Rekord: 0</span>
+    </div>
+
+    <!-- Minimap unten rechts (für die 4x größeren Welten!) -->
+    <canvas id="minimap" width="164" height="116" class="panel hidden"></canvas>
+
+    <!-- Android / Touch-Steuerung (automatisch auf Touch-Geräten sichtbar!) -->
+    <div id="touch-controls" class="hidden">
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+
+      <div id="touch-actions">
+        <button id="tbtn-poop" class="touch-btn touch-mini" title="Zuckerwatte-Überraschung!">🍭</button>
+        <button id="tbtn-special" class="touch-btn touch-special hidden" title="Lovelys Schild">💖</button>
+        <button id="tbtn-action" class="touch-btn touch-action" title="Abbauen / Benutzen">⛏️</button>
+        <button id="tbtn-attack" class="touch-btn touch-attack" title="Zauber-Angriff">🪄</button>
+        <button id="tbtn-jump" class="touch-btn touch-jump" title="Springen">⬆️</button>
+      </div>
+    </div>
+
+    <!-- Querformat-Hinweis für hochkant gehaltene Android-Handys -->
+    <div id="rotate-hint" class="hidden">
+      <div class="rotate-card">
+        <div style="font-size:44px;margin-bottom:8px;">📱↻</div>
+        <b>Bitte dreh dein Handy quer!</b>
+        <p>Im Querformat spielt sich Einhorn-Freunde 3D viel besser.</p>
+      </div>
+    </div>
+
+    <!-- Boss-Balken (Ebene 2 & 3) -->
+    <div id="boss-bar" class="panel hidden">
+      <div id="boss-title" class="boss-title">🔥 Magma-König 🔥</div>
+      <div class="boss-hp-track">
+        <div id="boss-hp-fill" class="boss-hp-fill"></div>
+      </div>
+    </div>
+
+    <!-- Cutscene-Banner -->
+    <div id="cutscene-banner" class="hidden"></div>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden"></div>
+
+    <!-- Crafting-Modal (Taste E) -->
+    <div id="craft-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>🦄 Einhorn-Werkbank</h2>
+          <button id="btn-close-craft" class="close-btn" title="Schließen (E oder Esc)">✕</button>
+        </div>
+        <p class="modal-sub">Bastle Werkzeuge, Brücken, mächtige Zauberstäbe und das große <b>Diamant-Portal</b>!</p>
+        <div id="recipe-list" class="recipe-list"></div>
+      </div>
+    </div>
+
+    <!-- Startbildschirm -->
+    <div id="start-overlay" class="modal">
+      <div class="modal-card start-card">
+        <div class="start-unicorn">🦄💖🦄💎🌋🐉</div>
+        <h1>Einhorn-Freunde 3D</h1>
+        <p class="subtitle">3 Welten · Brücken · Zauberstäbe · Diamant-Portal</p>
+        <p class="start-desc">
+          Zwei beste Einhorn-Freunde werden durch einen Strudel in eine fremde 3D-Welt gezogen und getrennt!
+          Erkunde <b>3 große 3D-Ebenen</b>, baue Brücken &amp; das <b>Diamant-Portal</b>, schmiede immer stärkere
+          Zauberstäbe, besiege den <b>Magma-König</b> und den <b>Finsteren Drachen</b> – und kehre mit deinem Freund zurück!
+        </p>
+        <div class="start-controls">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — Laufen &nbsp;|&nbsp; <kbd>Leertaste</kbd> — Springen (Plattformen!)</div>
+          <div><kbd>Linksklick</kbd> — Abbauen &amp; Interagieren (Werkbank / Portal)</div>
+          <div><kbd>Rechtsklick</kbd> — Magie-Angriff (Zauberstäbe)</div>
+          <div><kbd>E</kbd> — Crafting-Menü öffnen</div>
+        </div>
+        <div id="start-char-box" class="char-box hidden">
+          <div class="char-box-title">🦄 Wähle dein Einhorn (freigeschaltet!):</div>
+          <div class="char-grid" id="start-char-grid"></div>
+        </div>
+        <div class="start-actions">
+          <button id="btn-start-read" class="secondary-btn">🔊 Vorlesen</button>
+          <button id="btn-start" class="primary-btn">Abenteuer starten! 🌈</button>
+          <button id="btn-start-challenge" class="challenge-btn hidden">⚔️ Herausforderungsebene</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charakter-Auswahl Modal -->
+    <div id="char-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>🦄 Einhorn wählen</h2>
+          <button id="btn-close-char" class="close-btn" title="Schließen">✕</button>
+        </div>
+        <p class="modal-sub">Wechsle jederzeit zwischen deinen freigeschalteten Einhörnern:</p>
+        <div class="char-grid" id="modal-char-grid"></div>
+      </div>
+    </div>
+
+    <!-- Happy-End Overlay -->
+    <div id="win-overlay" class="modal hidden">
+      <div class="modal-card start-card">
+        <div class="start-unicorn">🦄💖🦄🌈🏆</div>
+        <h1>Wieder vereint mit Lovely!</h1>
+        <p class="start-desc">
+          Du hast alle 3 Welten gemeistert, den <b>Finsteren Drachen</b> besiegt und deine Freundin <b>Lovely</b> befreit!
+          Jetzt sind <b>Lovely</b> (Taste F: Unverwundbar!), <b>Tachio</b> (super schnell), <b>Slotty</b> (doppelte Herzen)
+          und das <b>⚔️ Herausforderungs-Portal</b> freigeschaltet!
+        </p>
+        <div class="start-actions">
+          <button id="btn-continue" class="primary-btn">Auf der Heimatwiese spielen! ✨</button>
+          <button id="btn-win-challenge" class="challenge-btn">⚔️ Herausforderungsebene!</button>
+          <button id="btn-restart" class="secondary-btn">Nochmal von vorn 🔄</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D-Engine & Modelle erst nach dem schnellen Seitenstart nachladen (verhindert PWABuilder-Timeout & zeigt sofort den Startbildschirm!) -->
+  <script>
+    window.addEventListener("load", () => {
+      const startBtn = document.getElementById("btn-start");
+      const origText = startBtn ? startBtn.textContent : "";
+      if (startBtn) {
+        startBtn.disabled = true;
+        startBtn.textContent = "Lade 3D-Welten... ⏳";
+      }
+      const scripts = [
+        "daten/three.min.js",
+        "daten/unicorn_model.js",
+        "daten/assets_models.js",
+        "daten/dragon_minion.js",
+        "daten/boss_dragon.js",
+        "daten/sky_backgrounds.js",
+        "game.js"
+      ];
+      function loadNext(i) {
+        if (i >= scripts.length) {
+          if (startBtn) {
+            startBtn.disabled = false;
+            startBtn.textContent = origText;
+          }
+          return;
+        }
+        const s = document.createElement("script");
+        s.src = scripts[i];
+        s.onload = () => loadNext(i + 1);
+        s.onerror = () => loadNext(i + 1);
+        document.body.appendChild(s);
+      }
+      setTimeout(() => loadNext(0), 250);
+    });
+  </script>
+</body>
+</html>
