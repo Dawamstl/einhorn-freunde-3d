@@ -342,25 +342,44 @@
     (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) ||
     window.matchMedia("(pointer: coarse)").matches;
 
+  // Automatische Erkennung von Amazon Fire Tablets & langsameren Geräten (Tablet-Turbo-Modus)
+  const ua = navigator.userAgent || "";
+  const isFireTablet = /\b(Silk|KF[A-Z]{2,4}WI|Amazon|Fire)\b/i.test(ua);
+  const lowCores = typeof navigator.hardwareConcurrency === "number" && navigator.hardwareConcurrency <= 4;
+  const lowRam = typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 3;
+  let savedLowPerf = null;
+  try {
+    savedLowPerf = localStorage.getItem("einhorn3d_low_perf");
+  } catch {}
+  let lowPerf = savedLowPerf !== null ? savedLowPerf === "1" : (isFireTablet || (isTouchDevice && (lowCores || lowRam)));
+  if (lowPerf) document.body.classList.add("low-perf");
+
   const container = document.getElementById("canvas-container");
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 280);
-  const renderer = new THREE.WebGLRenderer({ antialias: !isTouchDevice, powerPreference: "high-performance" });
+  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, lowPerf ? 185 : 280);
+  const renderer = new THREE.WebGLRenderer({
+    antialias: !isTouchDevice && !lowPerf,
+    powerPreference: "high-performance"
+  });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouchDevice ? 1.5 : 2));
-  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(
+    lowPerf
+      ? Math.min(window.devicePixelRatio || 1, 0.85)
+      : Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.25 : 2)
+  );
+  renderer.shadowMap.enabled = !lowPerf;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = lowPerf ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   container.appendChild(renderer.domElement);
 
-  const hemiLight = new THREE.HemisphereLight(0xfff5ff, 0x3b2a66, 0.72);
+  const hemiLight = new THREE.HemisphereLight(0xfff5ff, 0x3b2a66, lowPerf ? 0.95 : 0.72);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfff6e0, 1.05);
+  const dirLight = new THREE.DirectionalLight(0xfff6e0, lowPerf ? 0.95 : 1.05);
   dirLight.position.set(28, 46, 26);
-  dirLight.castShadow = true;
-  const shadowSize = isTouchDevice ? 1024 : 2048;
+  dirLight.castShadow = !lowPerf;
+  const shadowSize = isTouchDevice ? 512 : 2048;
   dirLight.shadow.mapSize.width = shadowSize;
   dirLight.shadow.mapSize.height = shadowSize;
   dirLight.shadow.camera.near = 4;
@@ -602,7 +621,10 @@
     return { geom, posAttr, basePos, legVerts, tailVerts, headVerts };
   }
 
+  let rigAnimFrame = 0;
   function animateUnicornRig(rig, phase, speedFactor, inAir, vy, time) {
+    // Im Tablet-Turbo-Modus CPU-Vertex-Animation nur jedes 2. Frame berechnen
+    if (lowPerf && ((rigAnimFrame++) & 1) === 1) return;
     const { posAttr, basePos, legVerts, tailVerts, headVerts } = rig;
     const arr = posAttr.array;
 
@@ -931,7 +953,7 @@
     const isCrystal = style === "crystal";
     const key = isCrystal ? "tree_crystal" : "tree_meadow";
 
-    if (window.GAME_ASSETS && window.GAME_ASSETS.tree) {
+    if (!lowPerf && window.GAME_ASSETS && window.GAME_ASSETS.tree) {
       if (!assetGeomCache[key]) {
         const cTrunk = new THREE.Color(isCrystal ? 0x5d3b66 : 0x7c4d2e);
         const cLeaf1 = new THREE.Color(isCrystal ? 0x48bfe3 : 0x3eb857);
@@ -1006,7 +1028,7 @@
   function createFlowerMesh(x, z) {
     const g = new THREE.Group();
 
-    if (window.GAME_ASSETS && window.GAME_ASSETS.flower) {
+    if (!lowPerf && window.GAME_ASSETS && window.GAME_ASSETS.flower) {
       const geom = getAssetGeometry("flower", (vx, vy) => {
         if (vy < 0.42) return new THREE.Color(0x38b000);
         if (vy > 0.78) return new THREE.Color(0xffd93d);
@@ -1060,7 +1082,7 @@
       metalness: 0.35
     });
 
-    if (window.GAME_ASSETS && window.GAME_ASSETS.crystal) {
+    if (!lowPerf && window.GAME_ASSETS && window.GAME_ASSETS.crystal) {
       const geom = getAssetGeometry("crystal");
       const mesh = new THREE.Mesh(geom, mat);
       mesh.scale.set(2.8, 2.8, 2.8);
@@ -1600,7 +1622,7 @@
   function createDemonMesh(x, z, isBoss = false) {
     const g = new THREE.Group();
 
-    if (window.GAME_ASSETS && window.GAME_ASSETS.daemon) {
+    if (!lowPerf && window.GAME_ASSETS && window.GAME_ASSETS.daemon) {
       const wingRig = buildWingRigFromData(window.GAME_ASSETS.daemon, 0.18);
       const tex = makeEnemyTexture(isBoss ? "magma_boss" : "demon");
       const mat = new THREE.MeshStandardMaterial({
@@ -1701,7 +1723,7 @@
     const g = new THREE.Group();
 
     // Normale Drachen nutzen das "dragon minion.stl" Modell mit animierten Flügeln & Schuppen-Textur!
-    if (!isBoss && window.DRAGON_MINION_MODEL) {
+    if (!lowPerf && !isBoss && window.DRAGON_MINION_MODEL) {
       const wingRig = buildWingRigFromData(window.DRAGON_MINION_MODEL, 0.13);
       const tex = makeEnemyTexture("minidragon");
       const mat = new THREE.MeshStandardMaterial({
@@ -1724,7 +1746,7 @@
 
     // Großer Boss-Drache nutzt das neue "boss dragon with head.stl" Modell mit voller Flügel-, Kopf- & Schwanz-Animation + Schuppen-Textur!
     const bossData = window.BOSS_DRAGON_MODEL || (window.GAME_ASSETS && window.GAME_ASSETS.dragon);
-    if (isBoss && bossData) {
+    if (!lowPerf && isBoss && bossData) {
       const wingRig = buildWingRigFromData(bossData, 0.055, 0.14, true);
       const tex = makeEnemyTexture("boss_dragon");
       const mat = new THREE.MeshStandardMaterial({
@@ -1903,12 +1925,19 @@
   // 3D Partikel
   // =========================================================
   const particleGeo = new THREE.SphereGeometry(0.18, 8, 8);
+  const particleMatCache = {};
+  function getParticleMat(col) {
+    if (!particleMatCache[col]) {
+      particleMatCache[col] = new THREE.MeshBasicMaterial({ color: col });
+    }
+    return particleMatCache[col];
+  }
+
   function spawnParticles(x, y, z, count, colors, speed = 7) {
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(
-        particleGeo,
-        new THREE.MeshBasicMaterial({ color: colors[Math.floor(Math.random() * colors.length)] })
-      );
+    const n = lowPerf ? Math.max(3, Math.ceil(count * 0.45)) : count;
+    for (let i = 0; i < n; i++) {
+      const col = colors[Math.floor(Math.random() * colors.length)];
+      const mesh = new THREE.Mesh(particleGeo, getParticleMat(col));
       mesh.position.set(x, y, z);
       worldGroup.add(mesh);
       state.particles.push({
@@ -4012,6 +4041,45 @@
 
   document.getElementById("btn-restart").addEventListener("click", () => window.location.reload());
 
+  // Tablet-Turbo-Modus Button (⚡)
+  const btnPerf = document.getElementById("btn-perf");
+  function syncPerfBtn() {
+    if (!btnPerf) return;
+    btnPerf.classList.toggle("perf-on", lowPerf);
+    btnPerf.title = lowPerf
+      ? "Tablet-Turbo ist AN (klicken für volle Grafik)"
+      : "Tablet-Turbo ist AUS (klicken für flüssigere Grafik)";
+  }
+  syncPerfBtn();
+  if (btnPerf) {
+    btnPerf.addEventListener("click", () => {
+      lowPerf = !lowPerf;
+      try {
+        localStorage.setItem("einhorn3d_low_perf", lowPerf ? "1" : "0");
+      } catch {}
+      window.location.reload();
+    });
+  }
+
+  function applyLiveLowPerf() {
+    if (lowPerf) return;
+    lowPerf = true;
+    document.body.classList.add("low-perf");
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.85));
+    renderer.shadowMap.enabled = false;
+    dirLight.castShadow = false;
+    renderer.toneMapping = THREE.NoToneMapping;
+    hemiLight.intensity = 0.95;
+    dirLight.intensity = 0.95;
+    camera.far = 185;
+    camera.updateProjectionMatrix();
+    try {
+      localStorage.setItem("einhorn3d_low_perf", "1");
+    } catch {}
+    syncPerfBtn();
+    showToast("⚡ Tablet-Turbo automatisch aktiviert!");
+  }
+
   // =========================================================
   // Vollbild & Android Touch-Steuerung (Multi-Touch Joystick + Buttons)
   // =========================================================
@@ -4123,16 +4191,31 @@
   bindTouchBtn("tbtn-poop", triggerPoop);
 
   // =========================================================
-  // Hauptschleife
+  // Hauptschleife (+ automatischer FPS-Schutz für langsamere Tablets)
   // =========================================================
   let last = performance.now();
+  let fpsSampleTime = 0;
+  let fpsSampleFrames = 0;
+  let autoPerfChecked = lowPerf || savedLowPerf === "0";
   function animate(now) {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = (now - last) / 1000;
+    const dt = Math.min(0.05, rawDt);
     last = now;
 
     if (state.started && !state.paused) {
       update(dt);
+      if (!autoPerfChecked && rawDt > 0 && rawDt < 1.0) {
+        fpsSampleTime += rawDt;
+        fpsSampleFrames++;
+        if (fpsSampleTime >= 3.0) {
+          const avgFps = fpsSampleFrames / fpsSampleTime;
+          autoPerfChecked = true;
+          if (avgFps < 18) {
+            applyLiveLowPerf();
+          }
+        }
+      }
     }
     renderer.render(scene, camera);
   }

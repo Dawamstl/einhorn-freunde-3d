@@ -1,4 +1,4 @@
-const CACHE_NAME = "einhorn-freunde-3d-v4";
+const CACHE_NAME = "einhorn-freunde-3d-v5";
 const FAST_SHELL = [
   "./",
   "./index.html",
